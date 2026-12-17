@@ -1,0 +1,58 @@
+
+name: Deploy News Writing Automation
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Run Backend Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+          pip install pytest
+
+      - name: Run tests
+        working-directory: backend
+        env:
+          APP_SECRET_KEY: ci-test-secret-key
+          DB_NAME: news_test
+          DB_USER: news_user
+          DB_PASSWORD: test_password
+        run: python -m pytest -q
+
+  deploy:
+    name: Deploy to Docker VPS
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+
+          script: |
+            set -e
+            cd /opt/news-writing-automation
+            git pull origin main
+            docker compose up -d --build
+            docker image prune -f

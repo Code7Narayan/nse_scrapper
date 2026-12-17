@@ -1,0 +1,17 @@
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/*.pyd
+.git
+.github
+.vscode
+.idea
+venv/
+.venv/
+backend/venv/
+backend/.venv/
+backend/app/storage/pdfs/*
+backend/app/logs/*
+*.db
+*.sqlite
+*.sql

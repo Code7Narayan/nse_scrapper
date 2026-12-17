@@ -1,0 +1,25 @@
+
+services:
+  newswriter:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: newswriter
+    restart: unless-stopped
+    init: true
+
+    env_file:
+      - ./backend/.env
+
+    environment:
+      APP_HOST: "0.0.0.0"
+      PORT: "7860"
+      TZ: "Asia/Kolkata"
+
+    ports:
+      - "8001:7860"
+
+    volumes:
+      - ./backend/app/storage:/app/backend/app/storage
+      - ./backend/app/logs:/app/backend/app/logs

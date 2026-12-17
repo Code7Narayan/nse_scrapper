@@ -1,0 +1,11 @@
+backend/app/storage/pdfs/
+*.pdf
+*.log
+backend/app/logs/
+app/logs/
+.env
+node_modules/
+vendor/
+.venv/
+__pycache__/
+*.pyc

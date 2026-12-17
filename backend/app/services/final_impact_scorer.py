@@ -211,10 +211,11 @@ class FinalImpactScorer:
         )
 
         try:
+            from app.ai.provider import token_limit_kwargs
             start_ms = int(time.time() * 1000)
             response = client.chat.completions.create(
                 model=model,
-                max_tokens=max_tokens,
+                **token_limit_kwargs(model, max_tokens, client=client),
                 temperature=0.0,
                 messages=[
                     {"role": "system", "content": _SYSTEM_PROMPT},

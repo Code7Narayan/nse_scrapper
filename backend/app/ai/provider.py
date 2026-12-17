@@ -241,3 +241,22 @@ def sanitize_error(exc: Exception) -> str:
     # Redact Authorization header if present
     cleaned = re.sub(r"(Bearer\s+)[a-zA-Z0-9_\-\.]+", r"\1••••••••", cleaned, flags=re.IGNORECASE)
     return cleaned
+
+
+def token_limit_kwargs(
+    model: str,
+    max_tokens: int,
+    provider: Optional[str] = None,
+    client: object = None,
+) -> dict:
+    """Return `max_completion_tokens` for OpenAI / reasoning models, else `max_tokens`.
+
+    Newer OpenAI models (e.g. gpt-5*, o1*, o3*, o4*) reject `max_tokens` with
+    400 unsupported_parameter and require `max_completion_tokens`.
+    """
+    raw_prov = provider or (getattr(client, "_provider_name", None) if client is not None else None)
+    prov = normalize_provider(raw_prov) if raw_prov else ""
+    m = (model or "").strip().lower()
+    if prov == PROVIDER_OPENAI or re.match(r"^(gpt-5|o1|o3|o4)\b", m):
+        return {"max_completion_tokens": max_tokens}
+    return {"max_tokens": max_tokens}

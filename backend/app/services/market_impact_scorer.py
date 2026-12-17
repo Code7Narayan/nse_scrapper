@@ -347,10 +347,11 @@ class MarketImpactScorer:
         )
 
         try:
+            from app.ai.provider import token_limit_kwargs
             start_ms = int(time.time() * 1000)
             response = client.chat.completions.create(
                 model=model,
-                max_tokens=max_tokens,  # 300 tokens budget: accommodates reasoning tokens + JSON score
+                **token_limit_kwargs(model, max_tokens, client=client),  # accommodates reasoning tokens + JSON score
                 temperature=0.0,        # Deterministic scoring
                 messages=[
                     {"role": "system", "content": _SYSTEM_PROMPT},

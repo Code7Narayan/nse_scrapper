@@ -353,9 +353,10 @@ class ArticleGenerator:
         try:
             client = _get_client()
             model, max_tokens = self._get_active_model_and_tokens()
+            from app.ai.provider import token_limit_kwargs
             response = client.chat.completions.create(
                 model=model,
-                max_tokens=max_tokens,
+                **token_limit_kwargs(model, max_tokens, client=client),
                 temperature=0.3, # Lower temperature for factual accuracy
                 messages=[
                     {"role": "system", "content": _SYSTEM_PROMPT},
@@ -416,9 +417,10 @@ class ArticleGenerator:
                 f"Article Body:\n{article_body}\n\n"
                 "Generate SEO metadata for this article as instructed."
             )
+            from app.ai.provider import token_limit_kwargs
             response = client.chat.completions.create(
                 model=model,
-                max_tokens=300,
+                **token_limit_kwargs(model, 300, client=client),
                 temperature=0.3,
                 messages=[
                     {"role": "system", "content": _SEO_SYSTEM_PROMPT},
@@ -594,11 +596,12 @@ class ArticleGenerator:
             "Please shorten the title to be 100 characters or less, and return it in JSON format."
         )
 
+        from app.ai.provider import token_limit_kwargs
         client = _get_client()
         model, max_tokens = cls._get_active_model_and_tokens()
         response = client.chat.completions.create(
             model=model,
-            max_tokens=max_tokens,
+            **token_limit_kwargs(model, max_tokens, client=client),
             temperature=0.2,
             messages=[
                 {"role": "system", "content": system_prompt},
@@ -644,11 +647,12 @@ class ArticleGenerator:
             "Please return the rewritten summary in JSON format."
         )
 
+        from app.ai.provider import token_limit_kwargs
         client = _get_client()
         model, max_tokens = cls._get_active_model_and_tokens()
         response = client.chat.completions.create(
             model=model,
-            max_tokens=max_tokens,
+            **token_limit_kwargs(model, max_tokens, client=client),
             temperature=0.2,
             messages=[
                 {"role": "system", "content": system_prompt},

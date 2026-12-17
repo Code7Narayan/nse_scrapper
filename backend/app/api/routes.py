@@ -608,6 +608,7 @@ def test_ai_key(body: Optional[dict] = None, user: dict = Depends(require_auth))
             get_provider_model,
             build_ai_client,
             sanitize_error,
+            token_limit_kwargs,
         )
         target_provider = None
         if body and isinstance(body, dict):
@@ -636,7 +637,7 @@ def test_ai_key(body: Optional[dict] = None, user: dict = Depends(require_auth))
         start_ms = int(time.time() * 1000)
         resp = client.chat.completions.create(
             model=model,
-            max_tokens=250,
+            **token_limit_kwargs(model, 250, provider=provider, client=client),
             temperature=0.0,
             messages=[
                 {"role": "system", "content": "Output format: JSON only: {\"status\": \"ok\"}"},

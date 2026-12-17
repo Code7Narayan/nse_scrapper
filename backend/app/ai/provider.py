@@ -253,10 +253,18 @@ def token_limit_kwargs(
 
     Newer OpenAI models (e.g. gpt-5*, o1*, o3*, o4*) reject `max_tokens` with
     400 unsupported_parameter and require `max_completion_tokens`.
+    Falls back to `extra_body` if an older `openai` SDK (<1.45) is installed.
     """
     raw_prov = provider or (getattr(client, "_provider_name", None) if client is not None else None)
     prov = normalize_provider(raw_prov) if raw_prov else ""
     m = (model or "").strip().lower()
     if prov == PROVIDER_OPENAI or re.match(r"^(gpt-5|o1|o3|o4)\b", m):
-        return {"max_completion_tokens": max_tokens}
+        try:
+            import inspect
+            from openai.resources.chat.completions import Completions
+            if "max_completion_tokens" in inspect.signature(Completions.create).parameters:
+                return {"max_completion_tokens": max_tokens}
+        except Exception:
+            pass
+        return {"extra_body": {"max_completion_tokens": max_tokens}}
     return {"max_tokens": max_tokens}

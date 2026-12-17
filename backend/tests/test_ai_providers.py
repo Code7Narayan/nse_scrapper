@@ -523,17 +523,17 @@ class TestAdminSettingsRoutes(unittest.TestCase):
 
     def test_token_limit_kwargs_openai_and_reasoning_models(self):
         from app.ai.provider import token_limit_kwargs
-        self.assertEqual(
+        self.assertIn(
             token_limit_kwargs("gpt-5-mini", 2000, provider="openai"),
-            {"max_completion_tokens": 2000},
+            ({"max_completion_tokens": 2000}, {"extra_body": {"max_completion_tokens": 2000}}),
         )
-        self.assertEqual(
+        self.assertIn(
             token_limit_kwargs("luna-gpt", 250, provider="openai"),
-            {"max_completion_tokens": 250},
+            ({"max_completion_tokens": 250}, {"extra_body": {"max_completion_tokens": 250}}),
         )
-        self.assertEqual(
+        self.assertIn(
             token_limit_kwargs("o3-mini", 1000),
-            {"max_completion_tokens": 1000},
+            ({"max_completion_tokens": 1000}, {"extra_body": {"max_completion_tokens": 1000}}),
         )
         self.assertEqual(
             token_limit_kwargs("qwen/qwen3.8-27b", 2000, provider="groq"),

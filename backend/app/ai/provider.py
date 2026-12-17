@@ -258,7 +258,7 @@ def token_limit_kwargs(
     raw_prov = provider or (getattr(client, "_provider_name", None) if client is not None else None)
     prov = normalize_provider(raw_prov) if raw_prov else ""
     m = (model or "").strip().lower()
-    if prov == PROVIDER_OPENAI or re.match(r"^(gpt-5|o1|o3|o4)\b", m):
+    if prov == PROVIDER_OPENAI or re.match(r"^(gpt-5|gpt-6|o1|o3|o4)\b", m):
         try:
             import inspect
             from openai.resources.chat.completions import Completions
@@ -268,3 +268,18 @@ def token_limit_kwargs(
             pass
         return {"extra_body": {"max_completion_tokens": max_tokens}}
     return {"max_tokens": max_tokens}
+
+
+def temperature_kwargs(
+    model: str,
+    temperature: float,
+    provider: Optional[str] = None,
+    client: object = None,
+) -> dict:
+    """Omit `temperature` for OpenAI / reasoning models that only allow default (1)."""
+    raw_prov = provider or (getattr(client, "_provider_name", None) if client is not None else None)
+    prov = normalize_provider(raw_prov) if raw_prov else ""
+    m = (model or "").strip().lower()
+    if prov == PROVIDER_OPENAI or re.match(r"^(gpt-5|gpt-6|o1|o3|o4)\b", m):
+        return {}
+    return {"temperature": temperature}

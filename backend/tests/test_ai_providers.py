@@ -544,6 +544,14 @@ class TestAdminSettingsRoutes(unittest.TestCase):
             {"max_tokens": 2048},
         )
 
+    def test_temperature_kwargs_openai_and_reasoning_models(self):
+        from app.ai.provider import temperature_kwargs
+        self.assertEqual(temperature_kwargs("gpt-6-luna", 0.0, provider="openai"), {})
+        self.assertEqual(temperature_kwargs("gpt-5-mini", 0.3), {})
+        self.assertEqual(temperature_kwargs("o3-mini", 0.2), {})
+        self.assertEqual(temperature_kwargs("qwen/qwen3.8-27b", 0.3, provider="groq"), {"temperature": 0.3})
+        self.assertEqual(temperature_kwargs("gemini-3.8-flash", 0.0, provider="gemini"), {"temperature": 0.0})
+
 
 if __name__ == "__main__":
     unittest.main()

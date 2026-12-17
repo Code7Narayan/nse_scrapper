@@ -609,6 +609,7 @@ def test_ai_key(body: Optional[dict] = None, user: dict = Depends(require_auth))
             build_ai_client,
             sanitize_error,
             token_limit_kwargs,
+            temperature_kwargs,
         )
         target_provider = None
         if body and isinstance(body, dict):
@@ -638,7 +639,7 @@ def test_ai_key(body: Optional[dict] = None, user: dict = Depends(require_auth))
         resp = client.chat.completions.create(
             model=model,
             **token_limit_kwargs(model, 250, provider=provider, client=client),
-            temperature=0.0,
+            **temperature_kwargs(model, 0.0, provider=provider, client=client),
             messages=[
                 {"role": "system", "content": "Output format: JSON only: {\"status\": \"ok\"}"},
                 {"role": "user", "content": "Ping test."},

@@ -15,7 +15,7 @@ from typing import Any, List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
@@ -31,6 +31,7 @@ from app.database import (
     get_db,
 )
 from app.scheduler.task_scheduler import (
+    apply_scheduler_config,
     get_scheduler_status,
     pause_scheduler,
     restart_scheduler,
@@ -86,7 +87,7 @@ class SettingsUpdate(BaseModel):
 
 
 class SchedulerConfig(BaseModel):
-    interval_minutes: Optional[int] = None
+    interval_minutes: Optional[int] = Field(None, ge=1, le=1440)
     start_time: Optional[str] = None
     end_time: Optional[str] = None
     timezone: Optional[str] = None
@@ -288,7 +289,8 @@ def update_scheduler_config(cfg: SchedulerConfig, user: dict = Depends(require_a
 
     if updates:
         settings_service.set_bulk(updates, updated_by=user.get("user_id"))
-    return {"message": "Scheduler config updated", "applied": updates}
+        apply_scheduler_config()
+    return {"message": "Scheduler config updated", "applied": updates, "scheduler": get_scheduler_status()}
 
 
 def _run_pipeline_bg() -> None:

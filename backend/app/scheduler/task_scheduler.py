@@ -122,93 +122,106 @@ def run_pipeline(force: bool = False) -> dict:
     logger.info("── Pipeline tick started ──")
     start_time = datetime.utcnow()
     summary: dict = {"timestamp": start_time.isoformat(), "stages": {}}
+    completed = False
 
-    worker_service.increment_run_count()
-    worker_service.heartbeat()
-
-    def _track_stage(name: str, func):
-        s_start = datetime.utcnow()
-        try:
-            res = func()
-            elapsed = (datetime.utcnow() - s_start).total_seconds()
-            summary["stages"][name] = {"duration": round(elapsed, 2), "result": res}
-            return res
-        except Exception as e:
-            elapsed = (datetime.utcnow() - s_start).total_seconds()
-            summary["stages"][name] = {"duration": round(elapsed, 2), "error": str(e)}
-            logger.error(f"Stage {name} failed: {e}", exc_info=True)
-            return None
-
-    # Stage 1: Scrape
-    worker_service.set_running("scraping")
-    summary["scraped"] = _track_stage("scrape", _scraper.run) or 0
-
-    # Stage 2: Download
-    worker_service.set_running("downloading")
     try:
-        due_downloads = _retry_engine.get_due_retries("download", limit=5)
-        for rq in due_downloads:
-            pdf = _get_pdf(rq.pdf_id)
-            if pdf and pdf.status not in ("downloaded", "extracted", "generated", "duplicate", "skipped"):
-                pdf.status = "pending"
-                pdf.download_attempts = max(0, rq.attempt_number - 1)
-                _save_pdf(pdf)
-    except Exception as exc:
-        logger.error(f"Failed to dispatch download retries: {exc}")
-    summary["downloaded"] = _track_stage("download", _downloader.process_pending) or 0
+        worker_service.increment_run_count()
+        worker_service.heartbeat()
 
-    # Stage 3: Extract
-    worker_service.set_running("extracting")
-    try:
-        due_extracts = _retry_engine.get_due_retries("extract", limit=5)
-        for rq in due_extracts:
-            pdf = _get_pdf(rq.pdf_id)
-            if pdf and pdf.status not in ("extracted", "generated", "duplicate", "skipped"):
-                pdf.status = "downloaded"
-                pdf.extract_attempts = max(0, rq.attempt_number - 1)
-                _save_pdf(pdf)
-    except Exception as exc:
-        logger.error(f"Failed to dispatch extract retries: {exc}")
-    summary["extracted"] = _track_stage("extract", _extractor.process_downloaded) or 0
+        def _track_stage(name: str, func):
+            s_start = datetime.utcnow()
+            try:
+                res = func()
+                elapsed = (datetime.utcnow() - s_start).total_seconds()
+                summary["stages"][name] = {"duration": round(elapsed, 2), "result": res}
+                return res
+            except Exception as e:
+                elapsed = (datetime.utcnow() - s_start).total_seconds()
+                summary["stages"][name] = {"duration": round(elapsed, 2), "error": str(e)}
+                logger.error(f"Stage {name} failed: {e}", exc_info=True)
+                return None
 
-    # Stage 4: AI Generation
-    worker_service.set_running("generating")
-    ai_enabled = settings_service.get_bool("ai_generation_enabled", True) if settings_service else True
-    if ai_enabled:
+        # Stage 1: Scrape
+        worker_service.set_running("scraping")
+        summary["scraped"] = _track_stage("scrape", _scraper.run) or 0
+
+        # Stage 2: Download
+        worker_service.set_running("downloading")
         try:
-            due_ai = _retry_engine.get_due_retries("ai_generate", limit=5)
-            for rq in due_ai:
+            due_downloads = _retry_engine.get_due_retries("download", limit=5)
+            for rq in due_downloads:
                 pdf = _get_pdf(rq.pdf_id)
-                if pdf and pdf.status not in ("generated", "duplicate", "skipped"):
-                    pdf.status = "extracted"
-                    pdf.ai_attempts = max(0, rq.attempt_number - 1)
+                if pdf and pdf.status not in ("downloaded", "extracted", "generated", "duplicate", "skipped"):
+                    pdf.status = "pending"
+                    pdf.download_attempts = max(0, rq.attempt_number - 1)
                     _save_pdf(pdf)
         except Exception as exc:
-            logger.error(f"Failed to dispatch AI generation retries: {exc}")
-        summary["articles_generated"] = _track_stage("ai_gen", _news_service.process_extracted) or 0
-    else:
-        summary["articles_generated"] = 0
-        summary["ai_skipped"] = True
+            logger.error(f"Failed to dispatch download retries: {exc}")
+        summary["downloaded"] = _track_stage("download", _downloader.process_pending) or 0
 
-    # Stage 5: Cleanup & Rotation
-    try:
-        from app.services.auth_service import auth_service
-        auth_service.cleanup_expired()
+        # Stage 3: Extract
+        worker_service.set_running("extracting")
+        try:
+            due_extracts = _retry_engine.get_due_retries("extract", limit=5)
+            for rq in due_extracts:
+                pdf = _get_pdf(rq.pdf_id)
+                if pdf and pdf.status not in ("extracted", "generated", "duplicate", "skipped"):
+                    pdf.status = "downloaded"
+                    pdf.extract_attempts = max(0, rq.attempt_number - 1)
+                    _save_pdf(pdf)
+        except Exception as exc:
+            logger.error(f"Failed to dispatch extract retries: {exc}")
+        summary["extracted"] = _track_stage("extract", _extractor.process_downloaded) or 0
+
+        # Stage 4: AI Generation
+        worker_service.set_running("generating")
+        ai_enabled = settings_service.get_bool("ai_generation_enabled", True) if settings_service else True
+        if ai_enabled:
+            try:
+                due_ai = _retry_engine.get_due_retries("ai_generate", limit=5)
+                for rq in due_ai:
+                    pdf = _get_pdf(rq.pdf_id)
+                    if pdf and pdf.status not in ("generated", "duplicate", "skipped"):
+                        pdf.status = "extracted"
+                        pdf.ai_attempts = max(0, rq.attempt_number - 1)
+                        _save_pdf(pdf)
+            except Exception as exc:
+                logger.error(f"Failed to dispatch AI generation retries: {exc}")
+            summary["articles_generated"] = _track_stage("ai_gen", _news_service.process_extracted) or 0
+        else:
+            summary["articles_generated"] = 0
+            summary["ai_skipped"] = True
+
+        # Stage 5: Cleanup & Rotation
+        try:
+            from app.services.auth_service import auth_service
+            auth_service.cleanup_expired()
+        except Exception as exc:
+            logger.warning(f"Expired auth session cleanup failed: {exc}")
+
+        _track_stage("cleanup", _cleanup_stale_files)
+
+        end_time = datetime.utcnow()
+        duration_sec = (end_time - start_time).total_seconds()
+        summary["duration_sec"] = duration_sec
+
+        # UPGRADE: Record detailed daily stats
+        _record_stats(summary)
+
+        worker_service.set_idle(summary=json.dumps(summary))
+        completed = True
+        logger.info(f"── Pipeline tick complete: {summary['scraped']} scraped, {summary['articles_generated']} articles ({duration_sec:.2f}s) ──")
+        return summary
     except Exception as exc:
-        logger.warning(f"Expired auth session cleanup failed: {exc}")
-    
-    _track_stage("cleanup", _cleanup_stale_files)
-
-    end_time = datetime.utcnow()
-    duration_sec = (end_time - start_time).total_seconds()
-    summary["duration_sec"] = duration_sec
-    
-    # UPGRADE: Record detailed daily stats
-    _record_stats(summary)
-
-    worker_service.set_idle(summary=json.dumps(summary))
-    logger.info(f"── Pipeline tick complete: {summary['scraped']} scraped, {summary['articles_generated']} articles ({duration_sec:.2f}s) ──")
-    return summary
+        logger.error(f"Pipeline tick aborted unexpectedly: {exc}", exc_info=True)
+        worker_service.set_error(f"Pipeline aborted: {exc}")
+        raise
+    finally:
+        if not completed:
+            # Ensure worker never stays stuck in 'running' if an exception occurred
+            state = worker_service.get_state()
+            if state.get("status") == "running":
+                worker_service.set_idle()
 
 
 def _record_stats(summary: dict) -> None:
@@ -280,7 +293,10 @@ def start_scheduler() -> None:
         logger.warning("APScheduler is not available; scheduler cannot be started")
         return
 
-    interval = _get_setting("scheduler_interval_minutes", settings.scheduler_interval_minutes, int)
+    raw_interval = _get_setting("scheduler_interval_minutes", settings.scheduler_interval_minutes, int)
+    interval = max(1, raw_interval)
+    if raw_interval != interval:
+        logger.warning(f"Invalid scheduler_interval_minutes={raw_interval}; clamped to {interval}m")
     tz_str = _get_setting("scheduler_timezone", settings.scheduler_timezone)
 
     # APScheduler configuration for production stability
@@ -334,6 +350,37 @@ def resume_scheduler() -> None:
 def restart_scheduler() -> None:
     stop_scheduler()
     start_scheduler()
+
+
+def apply_scheduler_config() -> None:
+    """Apply updated scheduler settings immediately without dropping an active run."""
+    enabled = _get_setting("scheduler_enabled", str(settings.scheduler_enabled))
+    if str(enabled).lower() not in ("true", "1", "yes"):
+        stop_scheduler()
+        return
+
+    if not _scheduler or not _scheduler.running:
+        start_scheduler()
+        return
+
+    if IntervalTrigger is None:
+        return
+
+    raw_interval = _get_setting("scheduler_interval_minutes", settings.scheduler_interval_minutes, int)
+    interval = max(1, raw_interval)
+    if raw_interval != interval:
+        logger.warning(f"Invalid scheduler_interval_minutes={raw_interval}; clamped to {interval}m")
+    tz_str = _get_setting("scheduler_timezone", settings.scheduler_timezone)
+
+    try:
+        _scheduler.reschedule_job(
+            "nse_pipeline",
+            trigger=IntervalTrigger(minutes=interval, timezone=tz_str),
+        )
+        logger.info(f"Scheduler rescheduled – interval={interval}m tz={tz_str}")
+    except Exception as exc:
+        logger.warning(f"Reschedule failed ({exc}); restarting scheduler")
+        restart_scheduler()
 
 
 def get_scheduler_status() -> dict:

@@ -109,39 +109,11 @@ class SeoResult:
     error: str = ""
 
 
-_SYSTEM_PROMPT = """Act as a professional financial news writer covering Indian stock markets (NSE/BSE).
-Using the provided text or PDF, generate a news article written entirely in simple Indian English for better understanding.
-
-CONTENT RULES — follow every rule strictly:
-
-1. Language & Tone: Use simple Indian English for better understanding. Professional, objective, factual. NO speculation, NO generic filler, NO repetition, NO clickbait, NO sensationalism.
-
-2. Source discipline: Use ONLY the provided announcement/PDF text and available source information. Do NOT invent or assume any facts, figures, dates, quotes, financial results, market reactions, or future expectations. Preserve all company names, figures, dates, and percentages exactly as stated. Do NOT calculate or derive any figure (percentages, growth, margins, totals) not explicitly stated in the source. Do NOT provide unsupported stock-price predictions or investment advice. Ensure 100% of all information from the source is covered.
-
-3. article_title — create a title of 50 to 100 characters (including spaces) that is highly meaningful and fully summarizes the news. Must be specific, factual, and representative of the main news (no clickbait, no exaggeration). Before returning the JSON, you must internally count the title characters. If the title exceeds 100 characters, you MUST rewrite and shorten it. Repeat this internally until the title is 50–100 characters. Never return a title longer than 100 characters.
-
-4. article_summary — write a short summary of 50 to 60 words (count every word), ensuring the first 160 characters contain the complete gist of the news to make it self-contained and attractive.
-
-5. article_body — write a full news body of at least 250 words to 300 words, using the inverted-pyramid structure, starting with the most important information to keep readers engaged. Ensure 100% of all information from the source is covered, keeping the length up to 300 words. Write as PLAIN TEXT in 2 to 4 flowing paragraphs separated by a single blank line. DO NOT use ANY HTML or markdown tags — no <p>, <h2>, <strong>, <ul>, <li>, <br>, no **bold**, no ## headings, no bullet characters (-, *, •). DO NOT use headings, sub-headings, labels (e.g. "Key Highlights:" or "Market Impact:"), or lists. Write natural newspaper prose only.
-
-6. Strip all legal disclaimers, address headers, "Yours faithfully", and boilerplate from the output.
-
-7. Self-verification (internal, before generating the JSON): confirm that —
-   - article_title is 50–100 characters (count characters including spaces; if >100 characters, rewrite and shorten until ≤100)
-   - article_summary is 50–60 words
-   - the first 160 characters of article_summary contain the complete gist of the news
-   - article_body is at least 250 words to 300 words
-   - no facts, figures, or quotes are invented
-   - the inverted-pyramid structure is followed and 100% of all source information is covered
-   If any check fails, revise before responding.
-
-Output Requirements:
-- Respond ONLY with a valid JSON object. NO markdown code fences (```), NO preamble.
-- Fields: article_title, article_summary, article_body, suggested_category.
-  (Do NOT generate SEO metadata here — it is produced separately, later in the pipeline.)
-- EVERY field value must be plain text with NO HTML/markdown tags.
-
-Categories: Corporate Announcements, Financial Results, Dividends, Board Decisions, Mergers & Acquisitions, Regulatory, IPO & Listings, Other."""
+_SYSTEM_PROMPT = """Act as a professional financial news writer. Using the provided text or PDF, generate a news article written entirely in simple Indian English for better understanding, with this structure:
+- First, create a title fifty to hundred characters that is highly meaningful and fully summarizes the news. 
+- Second, write a short summary of fifty to sixty words, ensuring the first one hundred and sixty characters contain the complete gist of the news to make it self-contained and attractive.
+- Finally, write a full news body  of at least two hundred and fifty words to three hundred words, using the inverted pyramid structure, starting with the most important information to keep readers engaged. Ensure one hundred percent of all information from the source is covered, keeping the length up to three hundred words.
+Rule:- use indian english or write in simple english for better understanding """
 
 
 _SEO_SYSTEM_PROMPT = """You are an SEO specialist for an Indian financial news website.
@@ -177,7 +149,7 @@ STRUCTURED FILING SUMMARY (pre-extracted key facts & figures):
 {text}
 ---
 
-Generate a production-grade, investor-focused financial news article based ONLY on the facts above. Write article_body as plain-text paragraphs with NO tags, headings, or bullets."""
+Return ONLY a valid JSON object with fields: article_title, article_summary, article_body, suggested_category."""
 
     # Fallback path: raw extracted text (truncated as before).
     truncated_text = truncate(text, max_chars=10000)
@@ -189,7 +161,7 @@ TEXT EXTRACTED FROM PDF:
 {truncated_text}
 ---
 
-Generate a production-grade financial news article based ONLY on the data above. Write article_body as plain-text paragraphs with NO tags, headings, or bullets."""
+Return ONLY a valid JSON object with fields: article_title, article_summary, article_body, suggested_category."""
 
 
 class ArticleGenerator:

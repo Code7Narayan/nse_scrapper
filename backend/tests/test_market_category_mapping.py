@@ -1,4 +1,4 @@
-"""Tests for automatic 'Market' category mapping when saving/syncing NSE news."""
+"""Tests for automatic 'Indian' category and 'Market' subcategory mapping for NSE news."""
 
 from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
@@ -31,23 +31,31 @@ def _make_result() -> ArticleResult:
     )
 
 
-def test_resolve_market_category_id_from_categories_table():
+def test_resolve_indian_market_categories_from_categories_table():
     mock_session = MagicMock()
-    mock_session.execute.return_value.fetchone.return_value = (7,)
+    res_indian = MagicMock()
+    res_indian.fetchone.return_value = (4,)
+    res_market = MagicMock()
+    res_market.fetchone.return_value = (12, "Market")
+    mock_session.execute.side_effect = [res_indian, res_market]
 
     @contextmanager
     def _fake_db_session():
         yield mock_session
 
     with patch("app.services.news_service.get_db_session", _fake_db_session):
-        cat_id = NewsService._resolve_market_category_id()
+        cat_id, sub_cat_id, sub_name = NewsService._resolve_indian_market_categories()
 
-    assert cat_id == 7
+    assert cat_id == 4
+    assert sub_cat_id == 12
+    assert sub_name == "Market"
 
 
-def test_resolve_market_category_id_falls_back_when_missing():
+def test_resolve_indian_market_categories_falls_back_when_missing():
     mock_session = MagicMock()
-    mock_session.execute.return_value.fetchone.return_value = None
+    res_empty = MagicMock()
+    res_empty.fetchone.return_value = None
+    mock_session.execute.return_value = res_empty
 
     @contextmanager
     def _fake_db_session():
@@ -58,12 +66,14 @@ def test_resolve_market_category_id_falls_back_when_missing():
         patch("app.services.news_service.settings_service") as mock_settings,
     ):
         mock_settings.get_int.return_value = 3
-        cat_id = NewsService._resolve_market_category_id()
+        cat_id, sub_cat_id, sub_name = NewsService._resolve_indian_market_categories()
 
     assert cat_id == 3
+    assert sub_cat_id is None
+    assert sub_name == "Market"
 
 
-def test_save_article_and_php_sync_use_market_category():
+def test_save_article_and_php_sync_use_indian_and_market_categories():
     saved_articles = []
     executed_params = []
 
@@ -75,10 +85,15 @@ def test_save_article_and_php_sync_use_market_category():
             saved_articles.append(obj)
 
     def _capture_execute(stmt, params=None):
-        if params is not None:
-            executed_params.append((str(stmt), params))
+        sql = str(stmt)
+        if params is not None and "INSERT INTO news" in sql:
+            executed_params.append((sql, params))
+            return MagicMock()
         res = MagicMock()
-        res.fetchone.return_value = (7,)
+        if "LOWER(name) = 'indian'" in sql:
+            res.fetchone.return_value = (4,)
+        else:
+            res.fetchone.return_value = (12, "Market")
         return res
 
     mock_session.add.side_effect = _capture_add
@@ -100,10 +115,14 @@ def test_save_article_and_php_sync_use_market_category():
 
     assert article_id == 101
     assert len(saved_articles) == 1
-    assert saved_articles[0].suggested_category == "Market"
-    assert saved_articles[0].category_id == 7
+    assert saved_articles[0].suggested_category == "Indian / Market"
+    assert saved_articles[0].category_id == 4
 
     assert len(executed_params) == 1
     sql_text, params = executed_params[0]
     assert "category_id = VALUES(category_id)" in sql_text
-    assert params["cat_id"] == 7
+    assert "sub_category_id = VALUES(sub_category_id)" in sql_text
+    assert "subcategory = VALUES(subcategory)" in sql_text
+    assert params["cat_id"] == 4
+    assert params["sub_cat_id"] == 12
+    assert params["subcategory"] == "Market"
